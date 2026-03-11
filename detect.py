@@ -34,7 +34,8 @@ import os
 import platform
 import sys
 from pathlib import Path
-
+import datetime
+import winsound
 import torch
 
 FILE = Path(__file__).resolve()
@@ -64,7 +65,8 @@ from utils.general import (
     xyxy2xywh,
 )
 from utils.torch_utils import select_device, smart_inference_mode
-
+# Dangerous objects list
+dangerous_objects = ["knife", "scissors", "baseball bat"]   # you can change later
 
 @smart_inference_mode()
 def run(
@@ -254,6 +256,37 @@ def run(
                 for *xyxy, conf, cls in reversed(det):
                     c = int(cls)  # integer class
                     label = names[c] if hide_conf else f"{names[c]}"
+                    c = int(cls)
+                    obj_name = names[c]
+
+                    # draw detection box normally
+                    label = None if hide_labels else (obj_name if hide_conf else f"{obj_name} {conf:.2f}")
+                    annotator.box_label(xyxy, label, color=colors(c, True))
+
+                    # ALERT only if dangerous object detected
+                    if obj_name in dangerous_objects:
+
+                        print(f"⚠ DANGEROUS OBJECT DETECTED -> {obj_name}")
+
+                        # Beep 4 times
+                        for i in range(4):
+                            winsound.Beep(1500, 300)
+
+                        # create evidence folder
+                        os.makedirs("evidence", exist_ok=True)
+
+                        # save evidence image
+                        timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+                        evidence_path = f"evidence/danger_{timestamp}.jpg"
+
+                        cv2.imwrite(evidence_path, im0)
+
+                        print(f"Evidence saved: {evidence_path}")
+                        # Write detection to log file
+                        log_time = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+                        with open("danger_log.txt", "a") as log:
+                            log.write(f"{log_time} -> {obj_name} detected\n")
                     confidence = float(conf)
                     confidence_str = f"{confidence:.2f}"
 
